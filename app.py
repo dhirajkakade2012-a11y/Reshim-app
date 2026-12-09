@@ -4,8 +4,8 @@ import pandas as pd
 import time
 
 # --- SUPABASE CONNECTION (Aapka URL aur API Key set hai) ---
-SUPABASE_URL = "https://dnvhlqrzqphncvfmuwxg.supabase.co"
-SUPABASE_KEY = "sb_publishable_1zuySdizgpuJrX8pB5YjVg_0X2INiXI"
+SUPABASE_URL = st.secrets["SUPABASE_URL"]
+SUPABASE_KEY = st.secrets["SUPABASE_KEY"]
 
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
 
