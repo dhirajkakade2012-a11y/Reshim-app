@@ -249,3 +249,25 @@ if user["role"] == "admin":
                         "can_add_expense": new_exp, "can_view_hisab": new_hisab, "is_active": new_active
                     }).eq("id", u["id"]).execute()
                     st.toast(f"✅ {u['username']} ki permissions update ho gayi!")
+
+st.divider()
+        st.markdown("### 🔑 Change User PIN (Admin Only)")
+        with st.form("change_pin_form"):
+            pin_col1, pin_col2, pin_col3 = st.columns(3)
+            with pin_col1:
+                target_user = st.selectbox("User Chunein", [u["username"] for u in all_users.data])
+            with pin_col2:
+                new_pin = st.text_input("Naya PIN (4-6 Digit)", type="password", max_chars=6)
+            with pin_col3:
+                confirm_pin = st.text_input("Naya PIN Dobara Dalein", type="password", max_chars=6)
+
+            if st.form_submit_button("🔒 PIN Update Karein"):
+                if not new_pin.isdigit() or len(new_pin) < 4:
+                    st.error("❌ PIN kam se kam 4 digits ka number hona chahiye.")
+                elif new_pin != confirm_pin:
+                    st.error("❌ Dono PIN match nahi ho rahe hain!")
+                else:
+                    supabase.table("app_users").update({"pin": new_pin}).eq("username", target_user).execute()
+                    st.success(f"✅ {target_user} ka PIN safaltapoorvak badal gaya hai!")
+                    time.sleep(1)
+                    st.rerun()
