@@ -3,7 +3,7 @@ from supabase import create_client
 import pandas as pd
 import time
 
-# --- SUPABASE CONNECTION (Aapka URL aur API Key set hai) ---
+# --- SUPABASE CONNECTION (Streamlit Secrets se surakshit) ---
 SUPABASE_URL = st.secrets["SUPABASE_URL"]
 SUPABASE_KEY = st.secrets["SUPABASE_KEY"]
 
@@ -25,7 +25,7 @@ if st.session_state.user is None:
     col1, col2 = st.columns([1, 2])
     with col1:
         username = st.text_input("User Name", placeholder="e.g. Dhiraj / Nikhil")
-        pin = st.text_input("4-Digit PIN", type="password", max_chars=6)
+        pin = st.text_input("Login PIN", type="password", max_chars=6)
         if st.button("Login", type="primary", use_container_width=True):
             try:
                 res = supabase.table("app_users").select("*").eq("username", username.strip()).eq("pin", pin.strip()).eq("is_active", True).execute()
@@ -208,66 +208,4 @@ if user["role"] == "admin":
         with st.expander("➕ Naya User Banayein (Mobile / Staff Access)"):
             with st.form("new_user_form", clear_on_submit=True):
                 u_name = st.text_input("User Name")
-                u_pin = st.text_input("Login PIN (4-6 digits)", max_chars=6)
-                u_role = st.selectbox("Role", ["manager", "staff", "admin"])
-                
-                c1, c2, c3 = st.columns(3)
-                p_temp = c1.checkbox("View Live Temp", value=True)
-                p_cctv = c1.checkbox("View CCTV", value=False)
-                p_log = c2.checkbox("Add Daily Log/Photo", value=True)
-                p_exp = c2.checkbox("Add Expense Entry", value=True)
-                p_hisab = c3.checkbox("View Total Hisab & Profit", value=False)
-                p_del = c3.checkbox("Delete Entries", value=False)
-                
-                if st.form_submit_button("Create User", type="primary"):
-                    if u_name and u_pin:
-                        supabase.table("app_users").insert({
-                            "username": u_name.strip(), "pin": u_pin.strip(), "role": u_role,
-                            "can_view_temp": p_temp, "can_view_cctv": p_cctv, "can_add_log": p_log,
-                            "can_add_expense": p_exp, "can_view_hisab": p_hisab, "can_delete": p_del
-                        }).execute()
-                        st.success(f"✅ User '{u_name}' ban gaya!")
-                        time.sleep(1)
-                        st.rerun()
-
-st.markdown("### 👥 Existing Users & Live Permissions")
-        all_users = supabase.table("app_users").select("*").order("id").execute()
-        for u in all_users.data:
-            with st.container(border=True):
-                cols = st.columns([2, 1, 1, 1, 1, 1, 1, 1])
-                cols[0].markdown(f"**{u['username']}** (`{u['role']}`)\nPIN: `{u['pin']}`")
-                new_temp = cols[1].checkbox("Temp", value=u["can_view_temp"], key=f"t_{u['id']}")
-                new_cctv = cols[2].checkbox("CCTV", value=u["can_view_cctv"], key=f"c_{u['id']}")
-                new_log = cols[3].checkbox("Log", value=u["can_add_log"], key=f"l_{u['id']}")
-                new_exp = cols[4].checkbox("AddExp", value=u["can_add_expense"], key=f"e_{u['id']}")
-                new_hisab = cols[5].checkbox("ViewHisab", value=u["can_view_hisab"], key=f"h_{u['id']}")
-                new_active = cols[6].checkbox("Active", value=u["is_active"], key=f"a_{u['id']}")
-
-                if cols[7].button("Save", key=f"btn_{u['id']}"):
-                    supabase.table("app_users").update({
-                        "can_view_temp": new_temp, "can_view_cctv": new_cctv, "can_add_log": new_log,
-                        "can_add_expense": new_exp, "can_view_hisab": new_hisab, "is_active": new_active
-                    }).eq("id", u["id"]).execute()
-                    st.toast(f"✅ {u['username']} ki permissions update ho gayi!")
-
-        st.divider()
-        st.markdown("### 🔑 Change User PIN (Admin Only)")
-        with st.form("change_pin_form"):
-            pin_col1, pin_col2, pin_col3 = st.columns(3)
-            with pin_col1:
-                target_user = st.selectbox("User Chunein", [u["username"] for u in all_users.data])
-            with pin_col2:
-                new_pin = st.text_input("Naya PIN (4-6 Digit)", type="password", max_chars=6)
-            with pin_col3:
-                confirm_pin = st.text_input("Naya PIN Dobara Dalein", type="password", max_chars=6)
-
-            if st.form_submit_button("🔒 PIN Update Karein"):
-                if not new_pin.isdigit() or len(new_pin) < 4:
-                    st.error("❌ PIN kam se kam 4 digits ka number hona chahiye.")
-                elif new_pin != confirm_pin:
-                    st.error("❌ Dono PIN match nahi ho rahe hain!")
-                else:
-                    supabase.table("app_users").update({"pin": new_pin}).eq("username", target_user).execute()
-                    st.success(f"✅ {target_user} ka PIN safaltapoorvak badal gaya hai!")
-                    time.sleep(1)
-                    st.rerun()
+                u_pin = st.text_input
