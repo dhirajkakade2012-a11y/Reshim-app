@@ -230,7 +230,7 @@ if user["role"] == "admin":
                         time.sleep(1)
                         st.rerun()
 
-        st.markdown("### 👥 Existing Users & Live Permissions")
+st.markdown("### 👥 Existing Users & Live Permissions")
         all_users = supabase.table("app_users").select("*").order("id").execute()
         for u in all_users.data:
             with st.container(border=True):
@@ -242,7 +242,7 @@ if user["role"] == "admin":
                 new_exp = cols[4].checkbox("AddExp", value=u["can_add_expense"], key=f"e_{u['id']}")
                 new_hisab = cols[5].checkbox("ViewHisab", value=u["can_view_hisab"], key=f"h_{u['id']}")
                 new_active = cols[6].checkbox("Active", value=u["is_active"], key=f"a_{u['id']}")
-                
+
                 if cols[7].button("Save", key=f"btn_{u['id']}"):
                     supabase.table("app_users").update({
                         "can_view_temp": new_temp, "can_view_cctv": new_cctv, "can_add_log": new_log,
@@ -250,7 +250,7 @@ if user["role"] == "admin":
                     }).eq("id", u["id"]).execute()
                     st.toast(f"✅ {u['username']} ki permissions update ho gayi!")
 
-st.divider()
+        st.divider()
         st.markdown("### 🔑 Change User PIN (Admin Only)")
         with st.form("change_pin_form"):
             pin_col1, pin_col2, pin_col3 = st.columns(3)
@@ -262,8 +262,8 @@ st.divider()
                 confirm_pin = st.text_input("Naya PIN Dobara Dalein", type="password", max_chars=6)
 
             if st.form_submit_button("🔒 PIN Update Karein"):
-                if not new_pin.isdigit() or len(new_pin) < 6:
-                    st.error("❌ PIN kam se kam 6 digits ka number hona chahiye.")
+                if not new_pin.isdigit() or len(new_pin) < 4:
+                    st.error("❌ PIN kam se kam 4 digits ka number hona chahiye.")
                 elif new_pin != confirm_pin:
                     st.error("❌ Dono PIN match nahi ho rahe hain!")
                 else:
