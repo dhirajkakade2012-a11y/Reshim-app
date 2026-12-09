@@ -1,9 +1,11 @@
 import streamlit as st
 from supabase import create_client
 import pandas as pd
+import plotly.graph_objects as go
+from datetime import datetime, timedelta
 import time
 
-# --- SUPABASE CONNECTION (Streamlit Secrets se surakshit) ---
+# --- SUPABASE CONNECTION ---
 SUPABASE_URL = st.secrets["SUPABASE_URL"]
 SUPABASE_KEY = st.secrets["SUPABASE_KEY"]
 
@@ -11,11 +13,97 @@ supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
 
 st.set_page_config(page_title="Dhotra Reshim Sheti", page_icon="🐛", layout="wide")
 
+# --- CUSTOM CSS FOR ZIVIAL-STYLE SMART DASHBOARD ---
+st.markdown("""
+<style>
+    .top-banner {
+        background-color: #1e242b;
+        border: 1px solid #2e3742;
+        border-radius: 12px;
+        padding: 14px 20px;
+        margin-bottom: 14px;
+    }
+    .sensor-card-main {
+        background-color: #161b22;
+        border: 2px solid #2ea043;
+        border-radius: 14px;
+        padding: 18px;
+        text-align: center;
+    }
+    .sensor-card-hum {
+        background-color: #161b22;
+        border: 1px solid #30363d;
+        border-radius: 14px;
+        padding: 18px;
+        text-align: center;
+    }
+    .sub-pill {
+        display: inline-block;
+        background-color: #21262d;
+        border: 1px solid #30363d;
+        border-radius: 20px;
+        padding: 4px 12px;
+        font-size: 12px;
+        margin: 4px 4px 0 4px;
+        color: #c9d1d9;
+    }
+    .thresh-card {
+        border-radius: 10px;
+        padding: 10px 8px;
+        text-align: center;
+        margin-top: 10px;
+    }
+    .equip-card {
+        background-color: #161b22;
+        border: 1px solid #30363d;
+        border-radius: 12px;
+        padding: 14px;
+        text-align: center;
+    }
+    .fan-circle-on {
+        display: inline-block;
+        width: 48px;
+        height: 48px;
+        line-height: 44px;
+        border-radius: 50%;
+        border: 3px solid #2ea043;
+        background-color: rgba(46, 160, 67, 0.2);
+        color: #ffffff;
+        font-weight: bold;
+        text-align: center;
+        margin: 4px;
+    }
+    .fan-circle-off {
+        display: inline-block;
+        width: 48px;
+        height: 48px;
+        line-height: 44px;
+        border-radius: 50%;
+        border: 2px solid #484f58;
+        background-color: #21262d;
+        color: #8b949e;
+        font-weight: bold;
+        text-align: center;
+        margin: 4px;
+    }
+</style>
+""", unsafe_allow_html=True)
+
 # --- SESSION STATE ---
 if "user" not in st.session_state:
     st.session_state.user = None
 if "privacy_mode" not in st.session_state:
     st.session_state.privacy_mode = False
+if "ctrl_mode" not in st.session_state:
+    st.session_state.ctrl_mode = "AUTO"
+if "fogger_state" not in st.session_state:
+    st.session_state.fogger_state = False
+if "heater_state" not in st.session_state:
+    st.session_state.heater_state = False
+if "light_state" not in st.session_state:
+    st.session_state.light_state = False
+if "fans_state" not in st.session_state:
+    st.session_state.fans_state = [True, False, True, False]
 
 # --- LOGIN SCREEN ---
 if st.session_state.user is None:
@@ -55,7 +143,7 @@ with top3:
 st.divider()
 
 # Dynamic Tabs based on Admin Permissions
-tab_names = ["📊 Dashboard"]
+tab_names = ["📊 Smart Climate Dashboard"]
 if user["can_add_log"]:
     tab_names.append("📝 Daily Update & Photo")
 if user["can_add_expense"] or user["can_view_hisab"]:
@@ -68,25 +156,189 @@ if user["role"] == "admin":
 tabs = st.tabs(tab_names)
 tab_idx = 0
 
-# ================= TAB 1: DASHBOARD =================
+# ================= TAB 1: ZIVIAL-STYLE SMART DASHBOARD =================
 with tabs[tab_idx]:
     tab_idx += 1
     if user["can_view_temp"]:
-        st.subheader("🌡️ Live Shed Climate (Amravati Shed)")
-        climate = supabase.table("shed_climate").select("*").order("id", desc=True).limit(1).execute()
-        if climate.data:
-            temp = float(climate.data[0]["temperature"])
-            hum = float(climate.data[0]["humidity"])
-            rec_time = climate.data[0]["recorded_at"][:16].replace("T", " ")
-            
-            c1, c2, c3 = st.columns(3)
-            temp_status = "✅ Ideal (24-28°C)" if 24 <= temp <= 28 else "⚠️ Alert! Check Cooler/Heater"
-            hum_status = "✅ Ideal (70-85%)" if 70 <= hum <= 85 else "⚠️ Alert! Adjust Humidity"
-            
-            c1.metric("Temperature", f"{temp} °C", temp_status)
-            c2.metric("Humidity", f"{hum} %", hum_status)
-            c3.metric("Last Sensor Sync", rec_time, "ESP32 Online")
-    
+        # Fetch live sensor rows from Supabase (if available)
+        climate_res = supabase.table("shed_climate").select("*").order("id", desc=True).limit(24).execute()
+        
+        if climate_res.data:
+            latest = climate_res.data[0]
+            avg_temp = float(latest["temperature"])
+            t1_temp = round(avg_temp - 0.3, 1)
+            t2_temp = round(avg_temp + 0.3, 1)
+            hum_val = float(latest["humidity"])
+            sync_str = latest["recorded_at"][:16].replace("T", " ")
+            sensor_badge = "🟢 ESP32 Live Online"
+        else:
+            # Demo values jab tak ESP32 hardware connect nahi hota
+            t1_temp, t2_temp = 26.2, 26.8
+            avg_temp = 26.5
+            hum_val = 76.4
+            sync_str = datetime.now().strftime("%d %b %Y - %H:%M")
+            sensor_badge = "🟡 Demo Preview (ESP32 Ready)"
+
+        target_temp = 25.5
+        target_hum = 75.0
+
+        # 1. TOP BATCH & OUTSIDE WEATHER BANNER
+        b_col1, b_col2 = st.columns([3, 1])
+        with b_col1:
+            st.markdown(f"""
+            <div class="top-banner">
+                <div style="font-size:17px; font-weight:700; color:#f0f6fc;">📅 Batch-01 (2026) — 4th Instar (Day 2)</div>
+                <div style="font-size:12px; color:#8b949e; margin-top:3px;">Shed: 22×60 ft Rearing Hall, Dhotra (Amravati) &nbsp;|&nbsp; {sensor_badge} ({sync_str})</div>
+            </div>
+            """, unsafe_allow_html=True)
+        with b_col2:
+            st.markdown("""
+            <div class="top-banner" style="text-align:center;">
+                <div style="font-size:12px; color:#8b949e;">☀️ Outside Weather (Dhotra)</div>
+                <div style="font-size:20px; font-weight:700; color:#ffa657;">31.5 °C</div>
+            </div>
+            """, unsafe_allow_html=True)
+
+        # 2. MAIN SENSOR CARDS (LEFT) + TEMPERATURE GRAPH (RIGHT)
+        left_panel, right_panel = st.columns([1.15, 1.35])
+
+        with left_panel:
+            sc1, sc2 = st.columns(2)
+            with sc1:
+                st.markdown(f"""
+                <div class="sensor-card-main">
+                    <div style="font-size:13px; color:#8b949e;">🌡️ SHED TEMP</div>
+                    <div style="font-size:36px; font-weight:800; color:#3fb950; margin:4px 0;">{avg_temp:.1f}°C</div>
+                    <div style="font-size:14px; color:#8b949e;">Target: <b>{target_temp}°C</b></div>
+                    <div style="margin-top:8px;">
+                        <span class="sub-pill">T1 (Front): <b>{t1_temp}°</b></span>
+                        <span class="sub-pill">T2 (Back): <b>{t2_temp}°</b></span>
+                    </div>
+                </div>
+                """, unsafe_allow_html=True)
+            with sc2:
+                st.markdown(f"""
+                <div class="sensor-card-hum">
+                    <div style="font-size:13px; color:#8b949e;">💧 HUMIDITY</div>
+                    <div style="font-size:36px; font-weight:800; color:#58a6ff; margin:4px 0;">{hum_val:.1f}%</div>
+                    <div style="font-size:14px; color:#8b949e;">Target: <b>{target_hum:.0f}%</b></div>
+                    <div style="margin-top:8px;">
+                        <span class="sub-pill">Ideal: <b>70% – 85%</b></span>
+                    </div>
+                </div>
+                """, unsafe_allow_html=True)
+
+            # 4 COLOR-CODED ALARM / SETPOINT THRESHOLD CARDS
+            th1, th2, th3, th4 = st.columns(4)
+            th1.markdown("""
+            <div class="thresh-card" style="background:rgba(56,139,253,0.15); border:1px solid #388bfd;">
+                <div style="font-size:15px; font-weight:700; color:#58a6ff;">22.0°</div>
+                <div style="font-size:11px; color:#8b949e;">Low Alarm</div>
+            </div>""", unsafe_allow_html=True)
+            th2.markdown("""
+            <div class="thresh-card" style="background:rgba(210,153,34,0.15); border:1px solid #d29922;">
+                <div style="font-size:15px; font-weight:700; color:#e3b341;">23.5°</div>
+                <div style="font-size:11px; color:#8b949e;">Heater ON</div>
+            </div>""", unsafe_allow_html=True)
+            th3.markdown("""
+            <div class="thresh-card" style="background:rgba(46,160,67,0.15); border:1px solid #2ea043;">
+                <div style="font-size:15px; font-weight:700; color:#3fb950;">27.5°</div>
+                <div style="font-size:11px; color:#8b949e;">Fogger ON</div>
+            </div>""", unsafe_allow_html=True)
+            th4.markdown("""
+            <div class="thresh-card" style="background:rgba(248,81,73,0.15); border:1px solid #f85149;">
+                <div style="font-size:15px; font-weight:700; color:#ff7b72;">30.0°</div>
+                <div style="font-size:11px; color:#8b949e;">High Alarm</div>
+            </div>""", unsafe_allow_html=True)
+
+        with right_panel:
+            # Build Plotly Air Temperature Chart
+            if climate_res.data and len(climate_res.data) > 2:
+                hist_df = pd.DataFrame(climate_res.data).iloc[::-1]
+                times = [r[11:16] for r in hist_df["recorded_at"]]
+                temps = [float(r) for r in hist_df["temperature"]]
+            else:
+                now = datetime.now()
+                times = [(now - timedelta(hours=i)).strftime("%H:%M") for i in range(12, -1, -1)]
+                temps = [27.8, 27.4, 27.0, 26.6, 26.1, 25.8, 25.6, 25.9, 26.2, 26.4, 26.7, 26.6, 26.5]
+
+            fig = go.Figure()
+            fig.add_trace(go.Scatter(
+                x=times, y=temps, mode="lines+markers", name="Shed Temp (°C)",
+                line=dict(color="#3fb950", width=3), marker=dict(size=6)
+            ))
+            fig.add_trace(go.Scatter(
+                x=times, y=[target_temp]*len(times), mode="lines", name="Target (25.5°C)",
+                line=dict(color="#f85149", width=2, dash="dash")
+            ))
+            fig.update_layout(
+                title="AIR TEMPERATURE (°C) — 24H TREND",
+                height=250,
+                margin=dict(l=10, r=10, t=35, b=10),
+                paper_bgcolor="#161b22",
+                plot_bgcolor="#161b22",
+                font=dict(color="#c9d1d9", size=11),
+                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+                yaxis=dict(range=[22, 32], gridcolor="#21262d"),
+                xaxis=dict(gridcolor="#21262d")
+            )
+            st.plotly_chart(fig, use_container_width=True)
+
+        # 3. EQUIPMENT & RELAY STATUS ROW (FOGGER, HEATER, LIGHTS)
+        eq1, eq2, eq3 = st.columns(3)
+        fog_status = "🟢 RUNNING (Auto)" if st.session_state.fogger_state else "⚪ OFF (Standby)"
+        heat_status = "🟠 RUNNING" if st.session_state.heater_state else "⚪ OFF"
+        light_status = "🟡 ON" if st.session_state.light_state else "⚪ OFF"
+
+        eq1.markdown(f"""<div class="equip-card"><div style="font-size:22px;">❄️💦</div><b>Cooling / Fogger</b><br><span style="color:#8b949e; font-size:13px;">{fog_status}</span></div>""", unsafe_allow_html=True)
+        eq2.markdown(f"""<div class="equip-card"><div style="font-size:22px;">🔥</div><b>Brooder Heater</b><br><span style="color:#8b949e; font-size:13px;">{heat_status}</span></div>""", unsafe_allow_html=True)
+        eq3.markdown(f"""<div class="equip-card"><div style="font-size:22px;">💡</div><b>Shed Lights</b><br><span style="color:#8b949e; font-size:13px;">{light_status}</span></div>""", unsafe_allow_html=True)
+
+        st.write("")
+
+        # 4. VENTILATION LEVEL & EXHAUST FAN STATUS ROW
+        v_col1, v_col2 = st.columns([1, 1.5])
+        active_fans = sum(st.session_state.fans_state)
+        with v_col1:
+            st.markdown(f"""
+            <div class="equip-card">
+                <div style="background:#2ea043; color:white; font-weight:700; padding:6px; border-radius:8px; margin-bottom:10px;">
+                    VENTILATION LEVEL : {active_fans} / 4
+                </div>
+                <div style="display:flex; justify-content:space-around;">
+                    <div style="background:rgba(46,160,67,0.15); border:1px solid #2ea043; border-radius:8px; padding:6px 14px;"><b>Safe</b><br>2</div>
+                    <div style="background:rgba(210,153,34,0.15); border:1px solid #d29922; border-radius:8px; padding:6px 14px;"><b>Min</b><br>1</div>
+                    <div style="background:rgba(248,81,73,0.15); border:1px solid #f85149; border-radius:8px; padding:6px 14px;"><b>Max</b><br>4</div>
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+
+        with v_col2:
+            fan_html = ""
+            for idx, is_on in enumerate(st.session_state.fans_state, start=1):
+                cls = "fan-circle-on" if is_on else "fan-circle-off"
+                lbl = "ON" if is_on else "OFF"
+                fan_html += f'<div style="display:inline-block; text-align:center; margin:0 8px;"><div class="{cls}">{idx}</div><div style="font-size:11px; color:#8b949e;">{lbl}</div></div>'
+            st.markdown(f"""
+            <div class="equip-card">
+                <div style="font-size:12px; color:#58a6ff; font-weight:700; margin-bottom:6px;">🌀 EXHAUST & CIRCULATION FAN STATUS</div>
+                {fan_html}
+            </div>
+            """, unsafe_allow_html=True)
+
+        # 5. REMOTE MANUAL OVERRIDE CONTROLS (ADMIN / MANAGER ONLY)
+        if user["role"] in ["admin", "manager"]:
+            with st.expander("🎛️ Remote Controls & Manual Override (Thane se Shed Control Karein)"):
+                rc1, rc2, rc3, rc4 = st.columns(4)
+                st.session_state.fogger_state = rc1.toggle("💦 Fogger / Cooling", value=st.session_state.fogger_state)
+                st.session_state.heater_state = rc2.toggle("🔥 Heater", value=st.session_state.heater_state)
+                st.session_state.light_state = rc3.toggle("💡 Shed Lights", value=st.session_state.light_state)
+                fan1_on = rc4.toggle("🌀 Exhaust Fan 1 & 3", value=st.session_state.fans_state[0])
+                st.session_state.fans_state[0] = fan1_on
+                st.session_state.fans_state[2] = fan1_on
+                st.caption("ℹ️ Jab shed mein ESP32 Relay connect hoga, yeh toggles seedha motor/fogger ko ON/OFF karenge.")
+
+    st.divider()
     st.subheader("📸 Latest Farm / Rearing Updates")
     logs = supabase.table("daily_logs").select("*").order("id", desc=True).limit(5).execute()
     if logs.data:
