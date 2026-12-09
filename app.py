@@ -262,8 +262,8 @@ st.divider()
                 confirm_pin = st.text_input("Naya PIN Dobara Dalein", type="password", max_chars=6)
 
             if st.form_submit_button("🔒 PIN Update Karein"):
-                if not new_pin.isdigit() or len(new_pin) < 4:
-                    st.error("❌ PIN kam se kam 4 digits ka number hona chahiye.")
+                if not new_pin.isdigit() or len(new_pin) < 6:
+                    st.error("❌ PIN kam se kam 6 digits ka number hona chahiye.")
                 elif new_pin != confirm_pin:
                     st.error("❌ Dono PIN match nahi ho rahe hain!")
                 else:
